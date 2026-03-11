@@ -1,0 +1,65 @@
+name: TrendLens — Daily ML Pipeline
+
+on:
+  schedule:
+    # Runs every day at 03:00 UTC (off-peak, before US/EU users wake up)
+    - cron: "0 3 * * *"
+  workflow_dispatch:   # allow manual trigger from GitHub UI
+
+jobs:
+  run-ml-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      # ── 1. Checkout ──────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Python setup ──────────────────────────────────────
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      # ── 3. Install dependencies ──────────────────────────────
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install \
+            pytrends \
+            praw \
+            prophet \
+            pandas \
+            numpy \
+            firebase-admin \
+            requests \
+            python-dotenv \
+            scikit-learn
+
+      # ── 4. Run pipeline ──────────────────────────────────────
+      - name: Run TrendLens ML Pipeline
+        env:
+          # Store all secrets in GitHub → Settings → Secrets → Actions
+          FIREBASE_SA_JSON:        ${{ secrets.FIREBASE_SA_JSON }}
+          UNSPLASH_ACCESS_KEY:     ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          PEXELS_API_KEY:          ${{ secrets.PEXELS_API_KEY }}
+          REDDIT_CLIENT_ID:        ${{ secrets.REDDIT_CLIENT_ID }}
+          REDDIT_CLIENT_SECRET:    ${{ secrets.REDDIT_CLIENT_SECRET }}
+        run: |
+          python trendlens_ml_pipeline.py
+
+      # ── 5. Notify on failure (optional) ─────────────────────
+      - name: Notify on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `ML Pipeline failed on ${new Date().toISOString().slice(0,10)}`,
+              body: `The daily TrendLens pipeline failed. Check run: ${context.runId}`,
+              labels: ["bug", "pipeline"]
+            })

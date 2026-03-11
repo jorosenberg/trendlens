@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TrendLens Architecture</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;700;900&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+  :root {
+    --blue:    #191CEB;
+    --green:   #00E5A0;
+    --purple:  #BF5FFF;
+    --red:     #FF4D6D;
+    --bg:      #050510;
+    --glass:   rgba(255,255,255,0.04);
+    --border:  rgba(255,255,255,0.09);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: #fff;
+    font-family: 'Schibsted Grotesk', sans-serif;
+    padding: 48px 32px;
+    max-width: 1100px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+
+  h1 { font-size: 48px; font-weight: 900; letter-spacing: -2px; margin-bottom: 6px; }
+  h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 20px; color: rgba(255,255,255,0.9); }
+  h3 { font-size: 13px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 12px; }
+
+  .section {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px 32px;
+    margin-bottom: 24px;
+    backdrop-filter: blur(12px);
+  }
+
+  .tag {
+    display: inline-block;
+    font-size: 9px; font-weight: 800; letter-spacing: 1.2px;
+    padding: 3px 10px; border-radius: 100px;
+    margin-bottom: 14px;
+  }
+
+  /* Architecture flow */
+  .arch-flow {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+    overflow-x: auto;
+  }
+
+  .arch-node {
+    flex: 0 0 auto;
+    min-width: 130px;
+    text-align: center;
+    padding: 18px 14px;
+    border-radius: 14px;
+    border: 1px solid;
+    position: relative;
+  }
+
+  .arch-node .icon { font-size: 24px; margin-bottom: 6px; }
+  .arch-node .label { font-size: 11px; font-weight: 800; letter-spacing: 0.6px; }
+  .arch-node .sublabel { font-size: 9px; opacity: 0.5; margin-top: 3px; letter-spacing: 0.4px; }
+
+  .arch-arrow {
+    flex: 0 0 auto;
+    width: 44px;
+    text-align: center;
+    color: rgba(255,255,255,0.25);
+    font-size: 18px;
+    font-weight: 300;
+  }
+
+  /* Firestore schema */
+  .schema-block {
+    background: rgba(0,0,0,0.35);
+    border: 1px solid rgba(25,28,235,0.3);
+    border-radius: 14px;
+    padding: 20px 24px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+    line-height: 1.9;
+    overflow-x: auto;
+  }
+
+  .k  { color: #7DD3FC; }  /* key */
+  .t  { color: var(--purple); }  /* type */
+  .c  { color: rgba(255,255,255,0.3); font-style: italic; }  /* comment */
+  .v  { color: var(--green); }  /* value example */
+  .p  { color: var(--blue); filter: brightness(1.8); }  /* punctuation */
+
+  /* Classification rules */
+  .rule-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+
+  .rule-card {
+    padding: 18px;
+    border-radius: 14px;
+    border: 1px solid;
+  }
+
+  .rule-card .status { font-size: 10px; font-weight: 800; letter-spacing: 1.5px; margin-bottom: 10px; }
+  .rule-card .condition { font-size: 12px; line-height: 1.7; color: rgba(255,255,255,0.7); }
+  .rule-card .condition strong { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+
+  /* Pipeline steps */
+  .steps { counter-reset: step; display: flex; flex-direction: column; gap: 12px; }
+  .step {
+    display: flex; align-items: flex-start; gap: 16px;
+    padding: 16px 20px;
+    background: rgba(255,255,255,0.03);
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .step-num {
+    flex: 0 0 32px; height: 32px;
+    background: var(--blue);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 900; color: #fff;
+    box-shadow: 0 0 16px rgba(25,28,235,0.5);
+  }
+  .step-body .step-title { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+  .step-body .step-desc  { font-size: 12px; color: rgba(255,255,255,0.45); }
+
+  /* Env vars table */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; padding: 8px 14px; font-size: 9px; letter-spacing: 1.2px; color: rgba(255,255,255,0.4); border-bottom: 1px solid var(--border); }
+  td { padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.04); color: rgba(255,255,255,0.75); }
+  td:first-child { font-family: 'JetBrains Mono', monospace; color: var(--green); font-size: 11px; }
+  td:last-child  { color: rgba(255,255,255,0.35); font-size: 11px; }
+  tr:last-child td { border-bottom: none; }
+</style>
+</head>
+<body>
+
+<div style="margin-bottom:40px;">
+  <p style="font-size:10px;letter-spacing:3px;color:var(--blue);font-weight:800;margin-bottom:10px;">SYSTEM ARCHITECTURE · v1.0</p>
+  <h1>TrendLens <span style="color:var(--blue);">Menswear</span></h1>
+  <p style="color:rgba(255,255,255,0.4);font-size:14px;margin-top:6px;">Zero-cost, production-ready menswear intelligence platform</p>
+</div>
+
+
+<!-- ═══ 1. ARCHITECTURE FLOW ═══════════════════════════════════════════════ -->
+<div class="section">
+  <span class="tag" style="background:rgba(25,28,235,0.15);border:1px solid rgba(25,28,235,0.4);color:#818BFF;">01 · SYSTEM ARCHITECTURE</span>
+  <h2>Data Flow Diagram</h2>
+
+  <div class="arch-flow" style="margin-bottom:28px;">
+    <div class="arch-node" style="background:rgba(0,229,160,0.07);border-color:rgba(0,229,160,0.35);">
+      <div class="icon">⏰</div>
+      <div class="label" style="color:#00E5A0;">GitHub Actions</div>
+      <div class="sublabel">Cron · 03:00 UTC daily</div>
+    </div>
+    <div class="arch-arrow">→</div>
+    <div class="arch-node" style="background:rgba(25,28,235,0.12);border-color:rgba(25,28,235,0.4);">
+      <div class="icon">🐍</div>
+      <div class="label" style="color:#818BFF;">Python ML Script</div>
+      <div class="sublabel">pytrends · praw · prophet</div>
+    </div>
+    <div class="arch-arrow">→</div>
+    <div class="arch-node" style="background:rgba(191,95,255,0.08);border-color:rgba(191,95,255,0.4);">
+      <div class="icon">🖼</div>
+      <div class="label" style="color:#BF5FFF;">Image APIs</div>
+      <div class="sublabel">Unsplash / Pexels</div>
+    </div>
+    <div class="arch-arrow">→</div>
+    <div class="arch-node" style="background:rgba(255,166,0,0.07);border-color:rgba(255,166,0,0.3);">
+      <div class="icon">🔥</div>
+      <div class="label" style="color:#FFA500;">Firestore</div>
+      <div class="sublabel">trends collection</div>
+    </div>
+    <div class="arch-arrow">←</div>
+    <div class="arch-node" style="background:rgba(25,28,235,0.12);border-color:rgba(25,28,235,0.4);">
+      <div class="icon">⚛️</div>
+      <div class="label" style="color:#818BFF;">React Frontend</div>
+      <div class="sublabel">Next.js · Vercel CDN</div>
+    </div>
+    <div class="arch-arrow">←</div>
+    <div class="arch-node" style="background:rgba(0,229,160,0.07);border-color:rgba(0,229,160,0.35);">
+      <div class="icon">👤</div>
+      <div class="label" style="color:#00E5A0;">User Browser</div>
+      <div class="sublabel">Lightning-fast reads</div>
+    </div>
+  </div>
+
+  <div style="background:rgba(0,229,160,0.06);border:1px solid rgba(0,229,160,0.2);border-radius:12px;padding:16px 20px;">
+    <p style="font-size:12px;color:rgba(255,255,255,0.6);line-height:1.7;">
+      <strong style="color:#00E5A0;">Key insight:</strong> The Python ML script does <em>all</em> heavy computation once per day and persists results to Firestore. 
+      The React frontend is a pure <strong style="color:#fff;">Firestore reader</strong> — zero ML latency for end users, and zero cold-start penalty from free-tier Python servers.
+      Firestore's free tier handles up to <strong style="color:#fff;">50,000 reads/day</strong> — more than sufficient for a fashion dashboard.
+    </p>
+  </div>
+</div>
+
+
+<!-- ═══ 2. PIPELINE STEPS ══════════════════════════════════════════════════ -->
+<div class="section">
+  <span class="tag" style="background:rgba(191,95,255,0.1);border:1px solid rgba(191,95,255,0.35);color:#BF5FFF;">02 · PIPELINE STEPS</span>
+  <h2>Daily Script Execution Order</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <div class="step-title">Fetch Google Trends (10-year weekly)</div>
+        <div class="step-desc">pytrends pulls cat=185 (Fashion & Style) weekly interest for each keyword. Timeframe: 520 weeks back.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <div class="step-title">Train Prophet "Style Echo" Model</div>
+        <div class="step-desc">Adds a custom 20-year Fourier seasonality component to detect cyclical fashion revivals. Forecasts 52 weeks ahead.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <div class="step-title">Compute Sale Correlation</div>
+        <div class="step-desc">Second pytrends call comparing "&lt;keyword&gt;" vs "&lt;keyword&gt; sale" over the last 12 months. High correlation = trend dying.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <div class="step-title">Reddit Mention Velocity (PRAW)</div>
+        <div class="step-desc">Searches r/malefashionadvice, r/streetwear, r/mensfashion for the keyword in the last 30 days. Normalised 0–1.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num">5</div>
+      <div class="step-body">
+        <div class="step-title">Classify: IN / OUT / PREDICTED</div>
+        <div class="step-desc">Applies the three-rule classification logic using current score ratio, sale correlation, d1 slope, and acceleration.</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num">6</div>
+      <div class="step-body">
+        <div class="step-title">Fetch Image via Unsplash → Pexels Fallback</div>
+        <div class="step-desc">One API call per keyword; URL cached in Firestore. Only re-fetched if image_url is null or stale (&gt;30 days).</div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num">7</div>
+      <div class="step-body">
+        <div class="step-title">Upsert to Firestore (merge: true)</div>
+        <div class="step-desc">firebase-admin writes all data atomically. merge:true ensures no data loss if a field is temporarily missing.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══ 3. CLASSIFICATION LOGIC ════════════════════════════════════════════ -->
+<div class="section">
+  <span class="tag" style="background:rgba(255,77,109,0.1);border:1px solid rgba(255,77,109,0.35);color:#FF4D6D;">03 · CLASSIFICATION LOGIC</span>
+  <h2>Trend Status Rules</h2>
+  <div class="rule-grid">
+    <div class="rule-card" style="background:rgba(255,77,109,0.07);border-color:rgba(255,77,109,0.35);">
+      <div class="status" style="color:#FF4D6D;">🔴 RECENTLY OUT</div>
+      <div class="condition">
+        Volume <strong>&lt; 30%</strong> of 5-year peak<br>
+        <strong>AND</strong> sale_correlation <strong>&gt; 0.55</strong>
+      </div>
+    </div>
+    <div class="rule-card" style="background:rgba(0,229,160,0.07);border-color:rgba(0,229,160,0.35);">
+      <div class="status" style="color:#00E5A0;">🟢 CURRENTLY IN</div>
+      <div class="condition">
+        Volume <strong>&gt; 70%</strong> of 5-year peak<br>
+        <strong>AND</strong> sale_correlation <strong>&lt; 0.40</strong>
+      </div>
+    </div>
+    <div class="rule-card" style="background:rgba(191,95,255,0.07);border-color:rgba(191,95,255,0.35);">
+      <div class="status" style="color:#BF5FFF;">🟣 FUTURE SIGNAL</div>
+      <div class="condition">
+        Volume <strong>&lt; 45%</strong> of peak<br>
+        d1_slope <strong>&gt; 0</strong> (positive)<br>
+        acceleration <strong>&gt; 0</strong> (speeding up)
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══ 4. FIRESTORE SCHEMA ════════════════════════════════════════════════ -->
+<div class="section">
+  <span class="tag" style="background:rgba(255,166,0,0.1);border:1px solid rgba(255,166,0,0.3);color:#FFA500;">04 · FIRESTORE SCHEMA</span>
+  <h2>Collection: <code style="color:#FFA500;font-family:'JetBrains Mono',monospace;font-size:16px;">trends</code></h2>
+  <p style="font-size:12px;color:rgba(255,255,255,0.4);margin-bottom:16px;">Document ID = slugified trend_name (e.g. <code style="font-family:'JetBrains Mono',monospace;">"corduroy-blazer"</code>)</p>
+
+  <div class="schema-block">
+<span class="p">{</span>
+  <span class="c">// ── Core fields (read by frontend) ─────────────</span>
+  <span class="k">"trend_name"</span><span class="p">:</span>            <span class="t">string</span>,       <span class="c">// "Corduroy Blazer"</span>
+  <span class="k">"status"</span><span class="p">:</span>                <span class="t">string</span>,       <span class="c">// "in" | "out" | "predicted"</span>
+  <span class="k">"score"</span><span class="p">:</span>                 <span class="t">number</span>,       <span class="c">// 0–100, current normalised Google interest</span>
+  <span class="k">"image_url"</span><span class="p">:</span>             <span class="t">string</span>,       <span class="c">// Unsplash or Pexels CDN URL</span>
+
+  <span class="c">// ── ML signals ─────────────────────────────────</span>
+  <span class="k">"sale_correlation"</span><span class="p">:</span>      <span class="t">number</span>,       <span class="c">// 0–1, Pearson r vs "&lt;keyword&gt; sale"</span>
+  <span class="k">"reddit_velocity"</span><span class="p">:</span>       <span class="t">number</span>,       <span class="c">// 0–1, mention velocity last 30 days</span>
+  <span class="k">"current_yhat"</span><span class="p">:</span>          <span class="t">number</span>,       <span class="c">// Prophet's estimate of current interest</span>
+  <span class="k">"acceleration"</span><span class="p">:</span>          <span class="t">number</span>,       <span class="c">// d²(yhat)/dt², avg last 8 weeks</span>
+  <span class="k">"d1_slope"</span><span class="p">:</span>              <span class="t">number</span>,       <span class="c">// d(yhat)/dt, avg last 8 weeks</span>
+
+  <span class="c">// ── Forecast graph (52-week Prophet output) ────</span>
+  <span class="k">"prediction_graph_data"</span><span class="p">: [</span>
+    <span class="p">{</span>
+      <span class="k">"ds"</span><span class="p">:</span>          <span class="t">string</span>,   <span class="c">// "2025-04-01" (ISO date)</span>
+      <span class="k">"yhat"</span><span class="p">:</span>        <span class="t">number</span>,   <span class="c">// predicted interest value</span>
+      <span class="k">"yhat_lower"</span><span class="p">:</span>  <span class="t">number</span>,   <span class="c">// 80% confidence lower bound</span>
+      <span class="k">"yhat_upper"</span><span class="p">:</span>  <span class="t">number</span>,   <span class="c">// 80% confidence upper bound</span>
+    <span class="p">}</span>
+  <span class="p">],</span>
+
+  <span class="c">// ── Metadata ───────────────────────────────────</span>
+  <span class="k">"last_updated"</span><span class="p">:</span>          <span class="t">Timestamp</span>,    <span class="c">// Firestore SERVER_TIMESTAMP</span>
+  <span class="k">"data_source"</span><span class="p">:</span>           <span class="t">string[]</span>,     <span class="c">// ["google_trends", "reddit", "prophet_ml"]</span>
+<span class="p">}</span>
+  </div>
+
+  <div style="margin-top:16px;background:rgba(255,255,255,0.03);border-radius:12px;padding:14px 18px;">
+    <h3 style="color:rgba(255,255,255,0.5);margin-bottom:8px;">Firestore Security Rules</h3>
+    <div class="schema-block" style="font-size:11.5px;">
+<span class="k">rules_version</span> <span class="p">=</span> <span class="v">'2'</span><span class="p">;</span>
+<span class="t">service</span> cloud.firestore <span class="p">{</span>
+  match /databases/<span class="p">{</span>database<span class="p">}</span>/documents <span class="p">{</span>
+    <span class="c">// Public read (frontend reads without auth)</span>
+    match /trends/<span class="p">{</span>trendId<span class="p">}</span> <span class="p">{</span>
+      allow read<span class="p">:</span>  <span class="t">if</span> <span class="v">true</span><span class="p">;</span>
+      allow write<span class="p">:</span> <span class="t">if</span> <span class="v">false</span><span class="p">;</span>  <span class="c">// Only firebase-admin (server SDK) can write</span>
+    <span class="p">}</span>
+  <span class="p">}</span>
+<span class="p">}</span>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══ 5. ENV VARIABLES ════════════════════════════════════════════════════ -->
+<div class="section">
+  <span class="tag" style="background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.3);color:#00E5A0;">05 · ENVIRONMENT VARIABLES</span>
+  <h2>GitHub Actions Secrets Required</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Secret Name</th>
+        <th>Description</th>
+        <th>Where to get it</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>FIREBASE_SA_JSON</td><td>Full service account JSON (minified)</td><td>Firebase Console → Project Settings → Service Accounts</td></tr>
+      <tr><td>UNSPLASH_ACCESS_KEY</td><td>Unsplash API client ID</td><td>unsplash.com/developers (50 req/hr free)</td></tr>
+      <tr><td>PEXELS_API_KEY</td><td>Pexels API key (fallback images)</td><td>pexels.com/api (200 req/hr free)</td></tr>
+      <tr><td>REDDIT_CLIENT_ID</td><td>Reddit app client ID</td><td>reddit.com/prefs/apps → "script" type</td></tr>
+      <tr><td>REDDIT_CLIENT_SECRET</td><td>Reddit app secret</td><td>Same as above</td></tr>
+    </tbody>
+  </table>
+</div>
+
+
+<!-- ═══ 6. FREE TIER LIMITS ════════════════════════════════════════════════ -->
+<div class="section">
+  <span class="tag" style="background:rgba(255,166,0,0.08);border:1px solid rgba(255,166,0,0.25);color:#FFA500;">06 · FREE TIER USAGE</span>
+  <h2>Zero-Cost Budget</h2>
+  <table>
+    <thead><tr><th>Service</th><th>Free Allowance</th><th>Daily Usage</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Firebase Firestore</td><td>50K reads, 20K writes/day</td><td>~15 writes, ~10K reads</td><td style="color:#00E5A0;">✓ Safe</td></tr>
+      <tr><td>GitHub Actions</td><td>2,000 min/month</td><td>~8 min/day = 240/month</td><td style="color:#00E5A0;">✓ Safe</td></tr>
+      <tr><td>Unsplash API</td><td>50 requests/hr (demo)</td><td>~15/day</td><td style="color:#00E5A0;">✓ Safe</td></tr>
+      <tr><td>Pexels API</td><td>200 requests/hr</td><td>~15/day (fallback)</td><td style="color:#00E5A0;">✓ Safe</td></tr>
+      <tr><td>Google Trends (pytrends)</td><td>Unofficial, ~100/hr</td><td>~30/day</td><td style="color:#FFA500;">⚠ Rate limit carefully</td></tr>
+      <tr><td>Vercel (Next.js)</td><td>100GB bandwidth/month</td><td>CDN-cached, minimal</td><td style="color:#00E5A0;">✓ Safe</td></tr>
+    </tbody>
+  </table>
+</div>
+
+</body>
+</html>
